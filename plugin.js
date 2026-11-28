@@ -1,0 +1,218 @@
+const BASE = "https://latanime.org";
+
+async function fetchText(pathOrUrl, waitFor) {
+  const url = pathOrUrl.startsWith("http") ? pathOrUrl : BASE + pathOrUrl;
+  try {
+    const r = await kino.fetch(url, { maxBytes: 2000000, headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "es-ES,es;q=0.9,en;q=0.8" } });
+    if (r.ok && !/just a moment|cf-chl|challenge-platform/i.test(r.text())) return r.text();
+  } catch (e) {}
+  if (kino.browser && typeof kino.browser.page === "function") {
+    const page = await kino.browser.page(url, { waitFor: waitFor || "", timeoutMs: 12000 });
+    if (page && page.html) return page.html;
+  }
+  throw kino.error("unavailable", "page read failed");
+}
+
+function parseCards(html) {
+  const out = [];
+  const seen = new Set();
+  const blocks = html.match(/<div class="col-md-4[^>]*>([\s\S]*?)<\/a>\s*<\/div>/g) || [];
+  for (const block of blocks) {
+    const hrefM = block.match(/href="(https:\/\/latanime\.org\/anime\/[^"]+)"/);
+    if (!hrefM) continue;
+    const url = hrefM[1];
+    const slug = url.split("/").pop();
+    if (seen.has(slug)) continue;
+    seen.add(slug);
+    const titleM = block.match(/<h3[^>]*>([^<]+)<\/h3>/);
+    const title = titleM ? titleM[1].trim() : slug;
+    const imgM = block.match(/src="(https:\/\/latanime\.org\/thumbs\/[^"]+)"/);
+    const poster = imgM ? imgM[1] : undefined;
+    const typeM = block.match(/<span class="opacity-75">([^<]+)<\/span>/);
+    const typeText = typeM ? typeM[1] : "";
+    const kind = /pel[ií]cula/i.test(typeText) ? "movie" : "series";
+    out.push({ id: slug, ref: slug, title, poster, kind });
+  }
+  return out;
+}
+
+export async function search(query) {
+  const q = (query && typeof query === "object") ? (query.q || "") : query;
+  if (!q || !String(q).trim()) return [];
+  const html = await fetchText("/buscar?q=" + encodeURIComponent(q), "anime");
+  return parseCards(html);
+}
+
+export async function home() {
+  const rows = [];
+  try {
+    const html = await fetchText("/animes", "anime");
+    const items = parseCards(html).slice(0, 24);
+    if (items.length) rows.push({ id: "animes", title: "Animes", items });
+  } catch (e) {}
+  try {
+    const html = await fetchText("/emision", "anime");
+    const items = parseCards(html).slice(0, 24);
+    if (items.length) rows.push({ id: "emision", title: "En emisión", items });
+  } catch (e) {}
+  return rows;
+}
+
+function parseSeriesInfo(html, ref) {
+  const titleM = html.match(/<h1[^>]*>([^<]+)<\/h1>/);
+  const title = titleM ? titleM[1].trim() : ref;
+  const posterM = html.match(/src="(https:\/\/latanime\.org\/thumbs\/imagen\/[^"]+)"/);
+  const poster = posterM ? posterM[1] : undefined;
+  return { title, poster };
+}
+
+function parseServers(html) {
+  const out = [];
+  const re = /<a class="play-video repro-item cap" data-player="([^"]+)">\s*([^<]+)</g;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    out.push({ enc: m[1], name: m[2].trim() });
+  }
+  return out.map((s, i) => ({ id: String(i), enc: s.enc, name: s.name || ("Servidor " + (i + 1)) }));
+}
+
+export async function episodes(ref) {
+  const html = await fetchText("/anime/" + encodeURIComponent(ref), "episodio-");
+  const series = parseSeriesInfo(html, ref);
+  const nums = Array.from(new Set((html.match(/episodio-(\d+)/g) || []).map((x) => x.split("-").pop())));
+  const episodes = nums
+    .map((n) => parseInt(n))
+    .filter((n) => !isNaN(n))
+    .sort((a, b) => a - b)
+    .map((n) => ({
+      season: 1,
+      number: n,
+      ref: BASE + "/ver/" + ref + "-episodio-" + n,
+      title: "Capítulo " + n,
+    }));
+  return { series, episodes };
+}
+
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+function unpack(p, a, c, k) {
+  while (c--) {
+    if (k[c]) {
+      p = p.replace(new RegExp("\\b" + c.toString(a) + "\\b", "g"), k[c]);
+    }
+  }
+  return p;
+}
+
+async function fetchEmbed(url) {
+  const r = await kino.fetch(url, { maxBytes: 2000000, headers: { "User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "es-ES,es;q=0.9,en;q=0.8" } });
+  if (!r.ok) throw kino.error("unavailable", "embed http " + r.status);
+  return r.text();
+}
+
+async function directExtract(name, embedUrl) {
+  const n = (name || "").toLowerCase();
+  if (n.indexOf("mp4upload") !== -1) {
+    const html = await fetchEmbed(embedUrl);
+    const m = html.match(/src:\s*"(https:\/\/[^"]+\.mp4[^"]*)"/) || html.match(/src="(https:\/\/[^"]+\.mp4[^"]*)"/);
+    if (m) return { url: m[1], headers: { "Referer": "https://www.mp4upload.com/", "User-Agent": UA } };
+  }
+  if (n.indexOf("mixdrop") !== -1) {
+    const html = await fetchEmbed(embedUrl);
+    const packed = html.match(/\}\('([^']*)',(\d+),(\d+),'([^']*)'\.split\('\|'\)/);
+    if (packed) {
+      const out = unpack(packed[1], parseInt(packed[2]), parseInt(packed[3]), packed[4].split("|"));
+      const w = out.match(/MDCore\.wurl="([^"]+)"/);
+      if (w) {
+        let u = w[1];
+        if (u.indexOf("//") === 0) u = "https:" + u;
+        return { url: u, headers: { "Referer": "https://mixdrop.top/", "User-Agent": UA } };
+      }
+    }
+  }
+  return null;
+}
+
+async function resolveServer(srv) {
+  let embedUrl = "";
+  try { embedUrl = atob(srv.enc); } catch (e) {}
+  if (embedUrl) {
+    try {
+      const direct = await directExtract(srv.name, embedUrl);
+      if (direct) return direct;
+    } catch (e) {}
+  }
+  const reproductorUrl = BASE + "/reproductor?url=" + srv.enc;
+  const page = await kino.browser.capture(reproductorUrl, { timeoutMs: 25000 });
+  const list = (page && page.media) ? page.media : [];
+  if (!list.length) throw kino.error("timeout", "no media");
+  const first = list[0];
+  const stream = { url: first.url, headers: first.headers || {} };
+  if (first.mime) stream.mime = first.mime;
+  if (page.subtitles && page.subtitles.length) {
+    stream.subtitles = page.subtitles.map((s) => ({ url: s.url, lang: "es" }));
+  }
+  return stream;
+}
+
+export async function resolve(ref) {
+  let chosen = null;
+  let episodeUrl = ref;
+  if (typeof ref === "string" && ref.indexOf("|") !== -1) {
+    const idx = ref.indexOf("|");
+    episodeUrl = ref.slice(0, idx);
+    chosen = ref.slice(idx + 1);
+  }
+  if (typeof episodeUrl === "string" && !episodeUrl.startsWith("http")) {
+    const epData = await episodes(episodeUrl);
+    const eps = (epData && epData.episodes) ? epData.episodes : [];
+    if (!eps.length) throw kino.error("unavailable", "no episodes");
+    episodeUrl = eps[0].ref;
+  }
+
+  const html = await fetchText(episodeUrl, "play-video");
+  const servers = parseServers(html);
+  if (!servers.length) throw kino.error("unavailable", "no servers");
+
+  if (chosen !== null) {
+    const srv = servers[parseInt(chosen)] || servers[0];
+    return await resolveServer(srv);
+  }
+
+  const priority = (s) => {
+    const n = (s.name || "").toLowerCase();
+    if (n.indexOf("mp4upload") !== -1) return 0;
+    if (n.indexOf("mixdrop") !== -1) return 1;
+    if (n.indexOf("voe") !== -1) return 2;
+    if (n.indexOf("hexload") !== -1) return 3;
+    if (n.indexOf("savefiles") !== -1) return 4;
+    if (n.indexOf("dsvplay") !== -1) return 5;
+    if (n.indexOf("byse") !== -1) return 6;
+    if (n.indexOf("mega") !== -1) return 7;
+    return 8;
+  };
+  const ordered = servers.slice().sort((a, b) => priority(a) - priority(b));
+
+  for (let i = 0; i < ordered.length; i++) {
+    try {
+      const stream = await resolveServer(ordered[i]);
+      const alternatives = servers
+        .filter((s) => s.id !== ordered[i].id)
+        .slice(0, 8)
+        .map((s) => ({ label: s.name, ref: episodeUrl + "|" + s.id }));
+      const ret = {
+        url: stream.url,
+        headers: stream.headers,
+        label: ordered[i].name,
+        alternatives,
+      };
+      if (stream.mime) ret.mime = stream.mime;
+      if (stream.subtitles) ret.subtitles = stream.subtitles;
+      return ret;
+    } catch (e) {
+      if (e.code === "blocked" || e.code === "timeout" || e.code === "unavailable") continue;
+      throw e;
+    }
+  }
+  throw kino.error("unavailable", "no server answered");
+}

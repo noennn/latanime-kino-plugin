@@ -1,0 +1,25 @@
+{
+  "id": "latanime",
+  "name": "Latanime",
+  "version": "1.0.4",
+  "apiVersion": 14,
+  "entry": "plugin.js",
+  "description": "Anime en español latino y subtitulado desde latanime.org",
+  "author": "community",
+  "homepage": "https://latanime.org",
+  "hosts": [
+    "latanime.org",
+    "www.mp4upload.com",
+    "mixdrop.top",
+    "mxdrop.click"
+  ],
+  "capabilities": [
+    "search",
+    "home",
+    "episodes",
+    "resolve"
+  ],
+  "browser": "pages",
+  "streamHosts": "any",
+  "color": "#F47521"
+}
