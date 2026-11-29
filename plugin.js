@@ -16,7 +16,7 @@ async function fetchText(pathOrUrl, waitFor) {
 function parseCards(html) {
   const out = [];
   const seen = new Set();
-  const blocks = html.match(/<div class="col-md-4[^>]*>([\s\S]*?)<\/a>\s*<\/div>/g) || [];
+  const blocks = html.match(/<div class="col-md-4[^>]*>([\s\S]*?)<\/a>\s*(?:<\/article>\s*)?<\/div>/g) || [];
   for (const block of blocks) {
     const hrefM = block.match(/href="(https:\/\/latanime\.org\/anime\/[^"]+)"/);
     if (!hrefM) continue;
@@ -24,7 +24,7 @@ function parseCards(html) {
     const slug = url.split("/").pop();
     if (seen.has(slug)) continue;
     seen.add(slug);
-    const titleM = block.match(/<h3[^>]*>([^<]+)<\/h3>/);
+    const titleM = block.match(/<h[23][^>]*>([^<]+)<\/h[23]>/);
     const title = titleM ? titleM[1].trim() : slug;
     const imgM = block.match(/src="(https:\/\/latanime\.org\/thumbs\/[^"]+)"/);
     const poster = imgM ? imgM[1] : undefined;
@@ -48,14 +48,36 @@ export async function home() {
   try {
     const html = await fetchText("/animes", "anime");
     const items = parseCards(html).slice(0, 24);
-    if (items.length) rows.push({ id: "animes", title: "Animes", items });
+    if (items.length) rows.push({ id: "animes", title: "Animes", ref: "/animes", items });
   } catch (e) {}
   try {
     const html = await fetchText("/emision", "anime");
     const items = parseCards(html).slice(0, 24);
-    if (items.length) rows.push({ id: "emision", title: "En emisión", items });
+    if (items.length) rows.push({ id: "emision", title: "En emisión", ref: "/emision", items });
   } catch (e) {}
   return rows;
+}
+
+export async function categories() {
+  return [
+    { id: "animes", title: "Animes", ref: "/animes" },
+    { id: "emision", title: "En emisión", ref: "/emision" },
+  ];
+}
+
+export async function browse(ref, cursor) {
+  const base = (typeof ref === "string" && ref) ? ref : "/animes";
+  const p = cursor ? Math.max(1, parseInt(cursor)) : 1;
+  const url = base + (base.indexOf("?") === -1 ? "?" : "&") + "p=" + p;
+  const html = await fetchText(url, "anime");
+  const items = parseCards(html);
+  let next = null;
+  const nums = Array.from(html.matchAll(/[?&]p=(\d+)/g)).map((x) => parseInt(x[1]));
+  if (nums.length) {
+    const max = Math.max.apply(null, nums);
+    if (p < max) next = String(p + 1);
+  }
+  return { items, next };
 }
 
 function parseSeriesInfo(html, ref) {
