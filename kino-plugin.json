@@ -1,7 +1,7 @@
 {
   "id": "latanime",
   "name": "Latanime",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "apiVersion": 14,
   "entry": "plugin.js",
   "description": "Anime en español latino y subtitulado desde latanime.org",
@@ -11,7 +11,13 @@
     "latanime.org",
     "www.mp4upload.com",
     "mixdrop.top",
-    "mxdrop.click"
+    "mxdrop.click",
+    "voe.sx",
+    "caseyseemavoid.com",
+    "voeunblk.com",
+    "voeunbl0ck.com",
+    "voe-unblock.com",
+    "voeunblock2.com"
   ],
   "capabilities": [
     "search",

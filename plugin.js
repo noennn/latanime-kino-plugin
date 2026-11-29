@@ -132,8 +132,64 @@ async function fetchEmbed(url) {
   return r.text();
 }
 
+function rot13(s) {
+  return s.replace(/[a-zA-Z]/g, (c) => {
+    const o = c.charCodeAt(0);
+    const b = o <= 90 ? 65 : 97;
+    return String.fromCharCode(((o - b + 13) % 26) + b);
+  });
+}
+
+function b64utf8(s) {
+  const bin = atob(s);
+  try { return decodeURIComponent(escape(bin)); } catch (e) { return bin; }
+}
+
+function voeDecode(raw) {
+  let obf = raw;
+  try {
+    const d = JSON.parse(raw);
+    if (Array.isArray(d) && typeof d[0] === "string") obf = d[0];
+    else return d;
+  } catch (e) {}
+  let s = rot13(obf);
+  const pats = ["@$", "^^", "~@", "%?", "*~", "!!", "#&"];
+  for (const p of pats) s = s.split(p).join("");
+  s = b64utf8(s);
+  s = Array.from(s).map((c) => String.fromCharCode(c.charCodeAt(0) - 3)).join("");
+  s = s.split("").reverse().join("");
+  s = b64utf8(s);
+  try { return JSON.parse(s); } catch (e) { return s; }
+}
+
+async function voeExtract(embedUrl) {
+  let html = await fetchEmbed(embedUrl);
+  const redir = html.match(/window\.location(?:\.href)?\s*=\s*["']([^"']+)["']/i) || html.match(/window\.location\.replace\(\s*["']([^"']+)["']/i);
+  if (redir) {
+    let target = redir[1];
+    if (target.indexOf("//") === 0) target = "https:" + target;
+    if (target.indexOf("http") !== 0) target = "https://voe.sx/" + target.replace(/^\/+/, "");
+    html = await fetchEmbed(target);
+  }
+  let raw = null;
+  const m = html.match(/<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/i);
+  if (m) raw = m[1].trim();
+  else {
+    const m2 = html.match(/\["([^"]{40,})"\]/);
+    if (m2) raw = '["' + m2[1] + '"]';
+  }
+  if (!raw) return null;
+  const data = voeDecode(raw);
+  if (data && typeof data === "object") {
+    const u = data.source || data.direct_access_url || (data.sources && data.sources[0] && data.sources[0].url);
+    if (u) return { url: u, headers: { "Referer": embedUrl, "User-Agent": UA } };
+  }
+  return null;
+}
+
 async function directExtract(name, embedUrl) {
   const n = (name || "").toLowerCase();
+  if (n.indexOf("voe") !== -1) return await voeExtract(embedUrl);
   if (n.indexOf("mp4upload") !== -1) {
     const html = await fetchEmbed(embedUrl);
     const m = html.match(/src:\s*"(https:\/\/[^"]+\.mp4[^"]*)"/) || html.match(/src="(https:\/\/[^"]+\.mp4[^"]*)"/);
