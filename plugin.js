@@ -221,6 +221,23 @@ async function resolveServer(srv) {
     } catch (e) {}
   }
   const reproductorUrl = BASE + "/reproductor?url=" + srv.enc;
+  if (embedUrl) {
+    try {
+      const page = await kino.browser.capture(embedUrl, { timeoutMs: 25000 });
+      const list = (page && page.media) ? page.media : [];
+      if (list.length) {
+        const first = list[0];
+        const stream = { url: first.url, headers: first.headers || {} };
+        if (first.mime) stream.mime = first.mime;
+        if (page.subtitles && page.subtitles.length) {
+          stream.subtitles = page.subtitles.map((s) => ({ url: s.url, lang: "es" }));
+        }
+        return stream;
+      }
+    } catch (e) {
+      if (e.code !== "blocked" && e.code !== "unavailable") throw e;
+    }
+  }
   const page = await kino.browser.capture(reproductorUrl, { timeoutMs: 25000 });
   const list = (page && page.media) ? page.media : [];
   if (!list.length) throw kino.error("timeout", "no media");
@@ -259,13 +276,13 @@ export async function resolve(ref) {
 
   const priority = (s) => {
     const n = (s.name || "").toLowerCase();
-    if (n.indexOf("mp4upload") !== -1) return 0;
-    if (n.indexOf("mixdrop") !== -1) return 1;
-    if (n.indexOf("voe") !== -1) return 2;
-    if (n.indexOf("hexload") !== -1) return 3;
-    if (n.indexOf("savefiles") !== -1) return 4;
-    if (n.indexOf("dsvplay") !== -1) return 5;
-    if (n.indexOf("byse") !== -1) return 6;
+    if (n.indexOf("byse") !== -1) return 0;
+    if (n.indexOf("mp4upload") !== -1) return 1;
+    if (n.indexOf("mixdrop") !== -1) return 2;
+    if (n.indexOf("voe") !== -1) return 3;
+    if (n.indexOf("hexload") !== -1) return 4;
+    if (n.indexOf("savefiles") !== -1) return 5;
+    if (n.indexOf("dsvplay") !== -1) return 6;
     if (n.indexOf("mega") !== -1) return 7;
     return 8;
   };
