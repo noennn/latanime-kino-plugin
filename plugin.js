@@ -116,6 +116,7 @@ export async function episodes(ref) {
 }
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+const CAPTURE_MATCH = "m3u8|mpd|mp4|master\\.txt|videoplayback|/hls/|\\.ts(?:[?#]|$)";
 
 function unpack(p, a, c, k) {
   while (c--) {
@@ -211,6 +212,29 @@ async function directExtract(name, embedUrl) {
   return null;
 }
 
+function mediaScore(item) {
+  const u = ((item && item.url) || "").toLowerCase();
+  if (u.indexOf("master.m3u8") !== -1) return 0;
+  if (u.indexOf(".m3u8") !== -1) return 1;
+  if (u.indexOf(".mpd") !== -1) return 2;
+  if (u.indexOf("master.txt") !== -1 || u.indexOf("videoplayback") !== -1 || u.indexOf("/hls/") !== -1) return 3;
+  if (u.indexOf(".mp4") !== -1) return 4;
+  if (u.indexOf(".ts") !== -1) return 5;
+  return 6;
+}
+
+function mediaStream(page) {
+  const media = (page && page.media) ? page.media : [];
+  if (!media.length) throw kino.error("timeout", "no media");
+  const first = media.slice().sort((a, b) => mediaScore(a) - mediaScore(b))[0];
+  const stream = { url: first.url, headers: first.headers || {} };
+  if (first.mime) stream.mime = first.mime;
+  if (page.subtitles && page.subtitles.length) {
+    stream.subtitles = page.subtitles.map((s) => ({ url: s.url, lang: "es" }));
+  }
+  return stream;
+}
+
 async function resolveServer(srv) {
   let embedUrl = "";
   try { embedUrl = atob(srv.enc); } catch (e) {}
@@ -223,31 +247,12 @@ async function resolveServer(srv) {
   const reproductorUrl = BASE + "/reproductor?url=" + srv.enc;
   if (embedUrl) {
     try {
-      const page = await kino.browser.capture(embedUrl, { timeoutMs: 25000 });
-      const list = (page && page.media) ? page.media : [];
-      if (list.length) {
-        const first = list[0];
-        const stream = { url: first.url, headers: first.headers || {} };
-        if (first.mime) stream.mime = first.mime;
-        if (page.subtitles && page.subtitles.length) {
-          stream.subtitles = page.subtitles.map((s) => ({ url: s.url, lang: "es" }));
-        }
-        return stream;
-      }
+      return mediaStream(await kino.browser.capture(embedUrl, { timeoutMs: 25000, match: CAPTURE_MATCH, headers: { "Referer": reproductorUrl } }));
     } catch (e) {
       if (e.code !== "blocked" && e.code !== "unavailable") throw e;
     }
   }
-  const page = await kino.browser.capture(reproductorUrl, { timeoutMs: 25000 });
-  const list = (page && page.media) ? page.media : [];
-  if (!list.length) throw kino.error("timeout", "no media");
-  const first = list[0];
-  const stream = { url: first.url, headers: first.headers || {} };
-  if (first.mime) stream.mime = first.mime;
-  if (page.subtitles && page.subtitles.length) {
-    stream.subtitles = page.subtitles.map((s) => ({ url: s.url, lang: "es" }));
-  }
-  return stream;
+  return mediaStream(await kino.browser.capture(reproductorUrl, { timeoutMs: 25000, match: CAPTURE_MATCH }));
 }
 
 export async function resolve(ref) {
