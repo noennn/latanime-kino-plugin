@@ -186,9 +186,9 @@ export async function screen({ route, args } = {}) {
   if (info.poster) children.push({ type: "Image", url: info.poster, width: 200, height: 320, borderRadius: "small" });
   children.push({
     type: "Button",
-    label: "▶ Ver episodio 1",
+    label: "▶ Ver episodios",
     variant: "primary",
-    onTap: { go: { play: { ref: slug, kind: "series" } } },
+    onTap: { go: { title: { ref: slug, kind: "series", id: slug, title: info.title } } },
   });
   if (info.overview) children.push({ type: "Text", text: info.overview });
   if (versions.length) {
