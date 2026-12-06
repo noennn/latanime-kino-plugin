@@ -145,6 +145,20 @@ export async function details(ref) {
   const info = parseSeriesInfo(html, slug);
   const out = { title: info.title, poster: info.poster };
   if (info.overview) out.overview = info.overview;
+  try {
+    const meta = await kino.meta({ type: "series", title: info.title });
+    if (meta && meta.ids) {
+      const ids = {};
+      for (const k of ["tmdb", "imdb", "mal", "anilist", "kitsu"]) {
+        if (meta.ids[k] !== undefined && meta.ids[k] !== null && meta.ids[k] !== "") ids[k] = meta.ids[k];
+      }
+      if (Object.keys(ids).length) out.ids = ids;
+    }
+    if (meta && Array.isArray(meta.cast) && meta.cast.length && !info.overview) {
+      const names = meta.cast.map((c) => c && c.name).filter(Boolean).slice(0, 5);
+      if (names.length) out.overview = "⭐ " + names.join(", ");
+    }
+  } catch (e) {}
   return out;
 }
 

@@ -1,7 +1,7 @@
 {
   "id": "latanime",
   "name": "Latanime",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "apiVersion": 14,
   "entry": "plugin.js",
   "description": "Anime en español latino y subtitulado desde latanime.org",
