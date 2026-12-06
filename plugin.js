@@ -38,6 +38,7 @@ function parseCards(html) {
       : (typeText && typeText.length <= 20 ? typeText : "");
     const item = { id: slug, ref: slug, title, poster, kind };
     if (version) item.badges = [version.slice(0, 20)];
+    if (kind === "series") item.open = { screen: { route: "anime", args: { slug } } };
     out.push(item);
   }
   return out;
@@ -87,7 +88,7 @@ export async function browse(ref, cursor) {
   return { items, next };
 }
 
-function relatedVersions(html) {
+function relatedVersionItems(html) {
   const out = [];
   const seen = new Set();
   const re = /<a href="https:\/\/latanime\.org\/anime\/([^"]+)" class="badge[^>]*>([\s\S]*?)<\/a>/g;
@@ -96,10 +97,14 @@ function relatedVersions(html) {
     const name = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     if (!name || seen.has(m[1])) continue;
     seen.add(m[1]);
-    out.push(name);
-    if (out.length >= 5) break;
+    out.push({ slug: m[1], name });
+    if (out.length >= 8) break;
   }
   return out;
+}
+
+function relatedVersions(html) {
+  return relatedVersionItems(html).map((v) => v.name);
 }
 
 function parseSeriesInfo(html, ref) {
@@ -160,6 +165,40 @@ export async function details(ref) {
     }
   } catch (e) {}
   return out;
+}
+
+export async function screen({ route } = {}) {
+  const slug = (route && route.params && (route.params.slug || route.params.ref)) || "";
+  const html = await fetchText("/anime/" + encodeURIComponent(slug), "episodio-");
+  const info = parseSeriesInfo(html, slug);
+  const versions = relatedVersionItems(html);
+  const children = [{ type: "Text", text: info.title, style: "h1" }];
+  if (info.poster) children.push({ type: "Image", url: info.poster, width: 200, height: 320, borderRadius: "small" });
+  children.push({
+    type: "Button",
+    label: "▶ Ver episodio 1",
+    variant: "primary",
+    onTap: { go: { play: { ref: BASE + "/ver/" + slug + "-episodio-1", kind: "series" } } },
+  });
+  if (info.overview) children.push({ type: "Text", text: info.overview });
+  if (versions.length) {
+    children.push({
+      type: "titleRail",
+      title: "Franquicia · Versiones",
+      items: versions.map((v) => ({
+        id: v.slug,
+        ref: v.slug,
+        title: v.name,
+        kind: "series",
+        open: { screen: { route: "anime", args: { slug: v.slug } } },
+      })),
+    });
+  }
+  return { type: "Column", padding: 16, gap: 12, children };
+}
+
+export async function screenEvent() {
+  return null;
 }
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
