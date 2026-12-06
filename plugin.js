@@ -4,12 +4,17 @@ async function fetchText(pathOrUrl, waitFor) {
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : BASE + pathOrUrl;
   try {
     const r = await kino.fetch(url, { maxBytes: 2000000, headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "es-ES,es;q=0.9,en;q=0.8" } });
-    if (r.ok && !/just a moment|cf-chl|challenge-platform/i.test(r.text())) return r.text();
+    if (r.ok) {
+      const text = r.text();
+      if (!/<title>[^<]*just a moment[^<]*<\/title>/i.test(text)) return text;
+    }
   } catch (e) {}
-  if (kino.browser && typeof kino.browser.page === "function") {
-    const page = await kino.browser.page(url, { waitFor: waitFor || "", timeoutMs: 12000 });
-    if (page && page.html) return page.html;
-  }
+  try {
+    if (kino.browser && typeof kino.browser.page === "function") {
+      const page = await kino.browser.page(url, { waitFor: waitFor || "", timeoutMs: 12000 });
+      if (page && page.html) return page.html;
+    }
+  } catch (e) {}
   throw kino.error("unavailable", "page read failed");
 }
 
