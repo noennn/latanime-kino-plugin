@@ -172,8 +172,13 @@ export async function details(ref) {
   return out;
 }
 
-export async function screen({ route } = {}) {
-  const slug = (route && route.params && (route.params.slug || route.params.ref)) || "";
+export async function screen({ route, args } = {}) {
+  const p = (route && route.params) || {};
+  const slug =
+    p.slug || p.ref ||
+    (p.args && (p.args.slug || p.args.ref)) ||
+    (args && (args.slug || args.ref)) ||
+    ((route && route.args && (route.args.slug || route.args.ref)) || "") || "";
   const html = await fetchText("/anime/" + encodeURIComponent(slug), "episodio-");
   const info = parseSeriesInfo(html, slug);
   const versions = relatedVersionItems(html);
