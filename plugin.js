@@ -80,12 +80,29 @@ export async function browse(ref, cursor) {
   return { items, next };
 }
 
+function relatedVersions(html) {
+  const out = [];
+  const seen = new Set();
+  const re = /<a href="https:\/\/latanime\.org\/anime\/([^"]+)" class="badge[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const name = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (!name || seen.has(m[1])) continue;
+    seen.add(m[1]);
+    out.push(name);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 function parseSeriesInfo(html, ref) {
   const titleM = html.match(/<h1[^>]*>([^<]+)<\/h1>/);
   const title = titleM ? titleM[1].trim() : ref;
   const posterM = html.match(/src="(https:\/\/latanime\.org\/thumbs\/imagen\/[^"]+)"/);
   const poster = posterM ? posterM[1] : undefined;
-  return { title, poster };
+  const versions = relatedVersions(html);
+  const overview = versions.length ? "🔗 Versiones relacionadas: " + versions.join(", ") : undefined;
+  return { title, poster, overview };
 }
 
 function parseServers(html) {
@@ -113,6 +130,15 @@ export async function episodes(ref) {
       title: "Capítulo " + n,
     }));
   return { series, episodes };
+}
+
+export async function details(ref) {
+  const slug = String(ref || "").replace(/^https?:\/\/latanime\.org\/anime\//, "").replace(/^\//, "").split("/")[0];
+  const html = await fetchText("/anime/" + encodeURIComponent(slug), "episodio-");
+  const info = parseSeriesInfo(html, slug);
+  const out = { title: info.title, poster: info.poster };
+  if (info.overview) out.overview = info.overview;
+  return out;
 }
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
