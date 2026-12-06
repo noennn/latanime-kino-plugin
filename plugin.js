@@ -102,7 +102,7 @@ function parseSeriesInfo(html, ref) {
   const poster = posterM ? posterM[1] : undefined;
   const versions = relatedVersions(html);
   const overview = versions.length ? "🔗 Versiones relacionadas: " + versions.join(", ") : undefined;
-  return { title, poster, overview };
+  return { title: versions.length ? title + " 🔗 " + versions[0] : title, poster, overview };
 }
 
 function parseServers(html) {
