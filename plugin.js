@@ -188,21 +188,28 @@ export async function screen({ route, args } = {}) {
     type: "Button",
     label: "▶ Ver episodio 1",
     variant: "primary",
-    onTap: { go: { play: { ref: BASE + "/ver/" + slug + "-episodio-1", kind: "episode" } } },
+    onTap: { go: { play: { ref: slug, kind: "series" } } },
   });
   if (info.overview) children.push({ type: "Text", text: info.overview });
   if (versions.length) {
-    children.push({
-      type: "titleRail",
-      title: "Franquicia · Versiones",
-      items: versions.map((v) => ({
+    const railItems = [];
+    for (const v of versions.slice(0, 4)) {
+      let poster = "";
+      try {
+        const vh = await fetchText("/anime/" + encodeURIComponent(v.slug), "episodio-");
+        const pm = vh.match(/src="(https:\/\/latanime\.org\/thumbs\/imagen\/[^"]+)"/);
+        if (pm) poster = pm[1];
+      } catch (e) {}
+      railItems.push({
         id: v.slug,
         ref: v.slug,
         title: v.name,
         kind: "series",
+        poster: poster || undefined,
         open: { screen: { route: "anime", args: { slug: v.slug } } },
-      })),
-    });
+      });
+    }
+    children.push({ type: "titleRail", title: "Franquicia · Versiones", items: railItems });
   }
   return { type: "SingleChildScrollView", children: [{ type: "Column", padding: 16, gap: 12, children }] };
 }
