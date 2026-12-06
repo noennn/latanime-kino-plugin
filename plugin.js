@@ -188,7 +188,7 @@ export async function screen({ route, args } = {}) {
     type: "Button",
     label: "▶ Ver episodio 1",
     variant: "primary",
-    onTap: { go: { play: { ref: BASE + "/ver/" + slug + "-episodio-1", kind: "series" } } },
+    onTap: { go: { play: { ref: BASE + "/ver/" + slug + "-episodio-1", kind: "episode" } } },
   });
   if (info.overview) children.push({ type: "Text", text: info.overview });
   if (versions.length) {
@@ -204,7 +204,7 @@ export async function screen({ route, args } = {}) {
       })),
     });
   }
-  return { type: "Column", padding: 16, gap: 12, children };
+  return { type: "SingleChildScrollView", children: [{ type: "Column", padding: 16, gap: 12, children }] };
 }
 
 export async function screenEvent() {
