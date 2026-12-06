@@ -31,7 +31,14 @@ function parseCards(html) {
     const typeM = block.match(/<span class="opacity-75">([^<]+)<\/span>/);
     const typeText = typeM ? typeM[1] : "";
     const kind = /pel[ií]cula/i.test(typeText) ? "movie" : "series";
-    out.push({ id: slug, ref: slug, title, poster, kind });
+    const version = /castellano/i.test(slug) ? "Castellano"
+      : /redoblaje/i.test(slug) ? "Redoblaje"
+      : /latino/i.test(slug) ? "Latino"
+      : /sub/i.test(typeText) ? "SUB"
+      : (typeText && typeText.length <= 20 ? typeText : "");
+    const item = { id: slug, ref: slug, title, poster, kind };
+    if (version) item.badges = [version.slice(0, 20)];
+    out.push(item);
   }
   return out;
 }
