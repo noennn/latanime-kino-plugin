@@ -296,8 +296,20 @@ async function directExtract(name, embedUrl) {
   if (n.indexOf("voe") !== -1) return await voeExtract(embedUrl);
   if (n.indexOf("mp4upload") !== -1) {
     const html = await fetchEmbed(embedUrl);
-    const m = html.match(/src:\s*"(https:\/\/[^"]+\.mp4[^"]*)"/) || html.match(/src="(https:\/\/[^"]+\.mp4[^"]*)"/);
-    if (m) return { url: m[1], headers: { "Referer": "https://www.mp4upload.com/", "User-Agent": UA } };
+    const og = html.match(/property="og:video"\s+content="([^"]+)"/i);
+    if (og && /^https?:\/\/[^/"'\s]+\/[^"'\s]*\.mp4/i.test(og[1])) {
+      return { url: og[1], headers: { "Referer": "https://www.mp4upload.com/", "User-Agent": UA }, mime: "video/mp4" };
+    }
+    const m = html.match(/https?:\/\/[^"'<>\\\s/]+\/[^"'<>\\\s]*?\.mp4(?:\?[^"'<>\\\s]*)?/i);
+    if (m) return { url: m[0], headers: { "Referer": "https://www.mp4upload.com/", "User-Agent": UA }, mime: "video/mp4" };
+  }
+  if (n.indexOf("puj") !== -1 || /mojon\.latanime\.org/i.test(embedUrl)) {
+    const html = await fetchEmbed(embedUrl);
+    const srcM = html.match(/<source[^>]+src="([^"]+)"/i) || html.match(/https?:\/\/[^"'<>\\\s]+\.mp4(?:\?[^"'<>\\\s]*)?/i);
+    if (srcM) {
+      const u = srcM[1] || srcM[0];
+      return { url: u, headers: { "Referer": BASE + "/", "User-Agent": UA }, mime: "video/mp4" };
+    }
   }
   if (n.indexOf("mixdrop") !== -1) {
     const html = await fetchEmbed(embedUrl);
@@ -311,6 +323,17 @@ async function directExtract(name, embedUrl) {
         return { url: u, headers: { "Referer": "https://mixdrop.top/", "User-Agent": UA } };
       }
     }
+  }
+  if (n.indexOf("byse") === -1 && n.indexOf("filemoon") === -1) {
+    try {
+      const html = await fetchEmbed(embedUrl);
+      const srcM = html.match(/<source[^>]+src="([^"]+)"/i);
+      const cand = srcM ? srcM[1] : null;
+      const mp4 = cand && /\.mp4($|\?)/i.test(cand) ? cand : (html.match(/https?:\/\/[^"'<>\\\s]+\.mp4(?:\?[^"'<>\\\s]*)?/i) || [])[0];
+      if (mp4) return { url: mp4, headers: { "Referer": embedUrl, "User-Agent": UA }, mime: "video/mp4" };
+      const hls = html.match(/https?:\/\/[^"'<>\\\s]+(?:\.m3u8|master\.txt)(?:\?[^"'<>\\\s]*)?/i);
+      if (hls) return { url: hls[0], headers: { "Referer": embedUrl, "User-Agent": UA }, mime: "application/x-mpegURL" };
+    } catch (e) {}
   }
   return null;
 }
