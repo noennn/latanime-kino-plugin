@@ -179,9 +179,10 @@ export async function screen({ route, args } = {}) {
     (p.args && (p.args.slug || p.args.ref)) ||
     (args && (args.slug || args.ref)) ||
     ((route && route.args && (route.args.slug || route.args.ref)) || "") || "";
-  const html = await fetchText("/anime/" + encodeURIComponent(slug), "episodio-");
-  const info = parseSeriesInfo(html, slug);
-  const versions = relatedVersionItems(html);
+  const html = await fetchText("/anime/" + encodeURIComponent(slug), "episodio-").catch(() => "");
+  const fallbackTitle = slug ? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Latanime";
+  const info = html ? parseSeriesInfo(html, slug) : { title: fallbackTitle, poster: undefined, overview: undefined };
+  const versions = html ? relatedVersionItems(html) : [];
   const children = [{ type: "Text", text: info.title, style: "h1" }];
   if (info.poster) children.push({ type: "Image", url: info.poster, width: 200, height: 320, borderRadius: "small" });
   children.push({
